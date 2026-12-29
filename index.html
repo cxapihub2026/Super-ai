@@ -113,5 +113,66 @@ document.getElementById('f').onsubmit = async (e) => {
 };
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 </script>
-<a id="superai-live-btn" href="./live.html" style="position:fixed;left:14px;bottom:86px;z-index:9999;padding:10px 16px;border-radius:99px;background:#f59e0b;color:#0f172a;font-weight:700;text-decoration:none;box-shadow:0 4px 12px #0008">📞 Live</a></body>
+<script id="superai-live-ui">
+(()=>{
+const mk=(tag,css,txt)=>{const e=document.createElement(tag);if(css)e.style.cssText=css;if(txt)e.textContent=txt;return e;};
+const stTag=mk("style","",`@keyframes slp{50%{transform:scale(1.14);box-shadow:0 0 38px #f59e0bcc}}`);
+document.head.appendChild(stTag);
+const fab=mk("button","position:fixed;right:14px;bottom:84px;z-index:9990;padding:10px 15px;border-radius:99px;border:none;background:#f59e0b;color:#0f172a;font-weight:700;font-size:14px;box-shadow:0 4px 14px #0009;cursor:pointer","🎙️ Live");
+const sheet=mk("div","position:fixed;left:0;right:0;bottom:0;z-index:9999;display:none;flex-direction:column;align-items:center;gap:10px;padding:16px 16px 22px;background:rgba(15,23,42,0.92);backdrop-filter:blur(14px);border-top:1px solid #f59e0b55;border-radius:22px 22px 0 0;box-shadow:0 -8px 32px #000a;color:#fff;font-family:sans-serif;text-align:center");
+const row=mk("div","width:100%;display:flex;justify-content:space-between;align-items:center");
+const status=mk("div","color:#fde68a;font-size:14px;font-weight:600","കേൾക്കുന്നു...");
+const closeBtn=mk("button","width:34px;height:34px;border-radius:50%;border:none;background:#334155;color:#fff;font-size:16px;cursor:pointer","✕");
+row.append(status,closeBtn);
+const cap=mk("div","width:100%;max-height:92px;overflow:auto;color:#e2e8f0;font-size:14px;line-height:1.4;padding:4px 6px","");
+const orb=mk("div","width:78px;height:78px;border-radius:50%;background:radial-gradient(circle,#fef08a,#f59e0b,#b45309);box-shadow:0 0 24px #f59e0b88;cursor:pointer;margin:2px 0");
+const hint=mk("div","color:#94a3b8;font-size:12px","ഇടയ്ക്ക് നിർത്താൻ മഞ്ഞ ഗോളത്തിൽ തൊടൂ");
+sheet.append(row,cap,orb,hint);
+document.body.append(fab,sheet);
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let live=false,busy=false,rec=null;
+const msgs=[{role:"system",content:"You are Super AI, a warm live voice assistant. Reply briefly in 1-2 natural spoken sentences in the same language (Malayalam or English)."}];
+const setAnim=on=>{orb.style.animation=on?"slp 1.1s infinite ease-in-out":"none";};
+const listen=()=>{
+  if(!live||busy)return;
+  if(!SR){status.textContent="ഈ ഫോണിൽ വോയിസ് സപ്പോർട്ടില്ല";return;}
+  try{
+    rec=new SR();rec.lang="ml-IN";rec.interimResults=false;
+    rec.onstart=()=>{status.textContent="കേൾക്കുന്നു... സംസാരിക്കൂ";setAnim(true);};
+    rec.onresult=e=>{ask(e.results[0][0].transcript);};
+    rec.onerror=()=>{if(live&&!busy)setTimeout(listen,600);};
+    rec.onend=()=>{if(live&&!busy)setTimeout(listen,300);};
+    rec.start();
+  }catch{if(live&&!busy)setTimeout(listen,800);}
+};
+const speak=txt=>{
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(txt);
+  u.lang=/[\u0D00-\u0D7F]/.test(txt)?"ml-IN":"en-IN";
+  status.textContent="Super AI സംസാരിക്കുന്നു...";setAnim(true);
+  u.onend=()=>{busy=false;setAnim(false);if(live)listen();};
+  u.onerror=()=>{busy=false;setAnim(false);if(live)listen();};
+  speechSynthesis.speak(u);
+};
+const ask=async txt=>{
+  busy=true;setAnim(false);cap.textContent="നിങ്ങൾ: "+txt;status.textContent="ചിന്തിക്കുന്നു...";
+  msgs.push({role:"user",content:txt});
+  if(msgs.length>11)msgs.splice(1,2);
+  try{
+    const r=await puter.ai.chat(msgs,{model:"gpt-5.4-nano",normalize:true});
+    const ans=(r?.message?.content||r?.text||String(r||"")).replace(/[*#`]/g,"").trim();
+    msgs.push({role:"assistant",content:ans});
+    cap.textContent=ans;
+    speak(ans);
+  }catch(e){
+    cap.textContent="എറർ: "+(e?.message||e);
+    busy=false;if(live)setTimeout(listen,1500);
+  }
+};
+fab.onclick=()=>{live=true;sheet.style.display="flex";fab.style.display="none";listen();};
+orb.onclick=()=>{if(!live)return;speechSynthesis.cancel();busy=false;listen();};
+closeBtn.onclick=()=>{live=false;busy=false;setAnim(false);speechSynthesis.cancel();try{rec&&rec.stop()}catch{}sheet.style.display="none";fab.style.display="block";};
+})();
+</script>
+</body>
 </html>
