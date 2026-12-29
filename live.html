@@ -1,0 +1,76 @@
+<!DOCTYPE html><html lang="ml"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Super AI Live</title>
+<style>
+body{margin:0;height:100dvh;background:#0f172a;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:20px;box-sizing:border-box;text-align:center}
+#orb{width:130px;height:130px;border-radius:50%;background:radial-gradient(circle,#fde68a,#f59e0b,#b45309);box-shadow:0 0 40px #f59e0b66;transition:.2s}
+.on{animation:p 1.2s infinite ease-in-out}@keyframes p{50%{transform:scale(1.12);box-shadow:0 0 65px #f59e0baa}}
+input{width:100%;max-width:340px;padding:10px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#fff}
+button,a{padding:12px 24px;border-radius:99px;border:none;font-size:16px;font-weight:600;cursor:pointer;text-decoration:none}
+#btn{background:#f59e0b;color:#0f172a}#back{background:#334155;color:#fff;font-size:14px;padding:8px 18px}
+#st{color:#cbd5e1;font-size:14px;min-height:20px}
+</style></head><body>
+<div id="orb"></div>
+<div id="st">തുടങ്ങാൻ താഴെ Gemini API Key നൽകുക</div>
+<input id="key" type="password" placeholder="Gemini API Key ഇവിടെ പേസ്റ്റ് ചെയ്യുക">
+<button id="btn">🎙️ Start Live</button>
+<a id="back" href="./index.html">← Back to Chat</a>
+<script>
+const $=id=>document.getElementById(id),orb=$("orb"),st=$("st"),keyEl=$("key"),btn=$("btn");
+keyEl.value=localStorage.getItem("gemini_live_key")||"";
+let ws,inCtx,outCtx,stream,proc,srcs=[],nt=0,active=false;
+const stopPlay=()=>{srcs.forEach(s=>{try{s.stop()}catch{}});srcs=[];if(outCtx)nt=outCtx.currentTime;};
+const play24=b64=>{
+  const raw=atob(b64),buf=new Int16Array(raw.length/2);
+  for(let i=0;i<raw.length;i+=2)buf[i/2]=raw.charCodeAt(i)|(raw.charCodeAt(i+1)<<8);
+  const f=new Float32Array(buf.length);for(let i=0;i<buf.length;i++)f[i]=buf[i]/32768;
+  const ab=outCtx.createBuffer(1,f.length,24000);ab.copyToChannel(f,0);
+  const s=outCtx.createBufferSource();s.buffer=ab;s.connect(outCtx.destination);
+  if(nt<outCtx.currentTime)nt=outCtx.currentTime;s.start(nt);nt+=ab.duration;srcs.push(s);
+};
+const down16=(f,rate)=>{
+  const r=rate/16000,n=Math.floor(f.length/r),out=new Int16Array(n);
+  for(let i=0;i<n;i++){const v=Math.max(-1,Math.min(1,f[Math.floor(i*r)]));out[i]=v<0?v*32768:v*32767;}
+  const u=new Uint8Array(out.buffer);let b="";for(let i=0;i<u.length;i++)b+=String.fromCharCode(u[i]);return btoa(b);
+};
+const stopAll=()=>{
+  active=false;orb.classList.remove("on");btn.textContent="🎙️ Start Live";
+  stopPlay();try{ws&&ws.close()}catch{}try{proc&&proc.disconnect()}catch{}
+  try{stream&&stream.getTracks().forEach(t=>t.stop())}catch{}
+  try{inCtx&&inCtx.close()}catch{}try{outCtx&&outCtx.close()}catch{}
+};
+btn.onclick=async()=>{
+  if(active){stopAll();st.textContent="നിർത്തി";return;}
+  const k=keyEl.value.trim();if(!k)return st.textContent="ആദ്യം API Key നൽകുക";
+  localStorage.setItem("gemini_live_key",k);
+  try{
+    st.textContent="കണക്ട് ചെയ്യുന്നു...";
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    inCtx=new AudioContext();outCtx=new AudioContext({sampleRate:24000});nt=outCtx.currentTime;
+    ws=new WebSocket(`wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(k)}`);
+    active=true;btn.textContent="⏹ Stop";
+    ws.onopen=()=>{
+      ws.send(JSON.stringify({setup:{
+        model:"models/gemini-live-1",
+        systemInstruction:{parts:[{text:"You are Super AI, a friendly voice assistant. Speak naturally in Malayalam or English matching the user. Keep replies short and conversational."}]},
+        generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:"Kore"}}}}
+      }}));
+    };
+    ws.onmessage=async e=>{
+      const d=JSON.parse(e.data instanceof Blob?await e.data.text():e.data);
+      if(d.setupComplete){
+        st.textContent="കേൾക്കുന്നു... സംസാരിക്കൂ!";orb.classList.add("on");
+        const src=inCtx.createMediaStreamSource(stream);
+        proc=inCtx.createScriptProcessor(4096,1,1);
+        proc.onaudioprocess=ev=>{if(ws.readyState===1)ws.send(JSON.stringify({realtimeInput:{audio:{data:down16(ev.inputBuffer.getChannelData(0),inCtx.sampleRate),mimeType:"audio/pcm;rate=16000"}}}));};
+        src.connect(proc);proc.connect(inCtx.destination);
+      }
+      const sc=d.serverContent;
+      if(sc?.interrupted)stopPlay();
+      sc?.modelTurn?.parts?.forEach(p=>{if(p.inlineData?.data)play24(p.inlineData.data);});
+    };
+    ws.onerror=()=>{st.textContent="കണക്ഷൻ എറർ — കീ ശരിയാണോ എന്ന് നോക്കൂ";stopAll();};
+    ws.onclose=ev=>{if(active){st.textContent=`ബന്ധം വിച്ഛേദിച്ചു (${ev.code})`;stopAll();}};
+  }catch(err){st.textContent="മൈക്ക്/കണക്ഷൻ എറർ: "+err.message;stopAll();}
+};
+</script></body></html>
