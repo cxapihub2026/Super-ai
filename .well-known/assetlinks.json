@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.cxapihub2026.twa",
+        "sha256_cert_fingerprints": ["44:52:E2:36:A6:19:52:36:20:12:93:D6:38:59:74:E6:4A:56:D2:9A:06:23:43:6F:BD:BA:2B:C1:99:F8:F8:AA"]
+      }
+    }]
