@@ -1,6 +1,8 @@
 {
+  "id": "./index.html",
   "name": "Super AI",
   "short_name": "Super AI",
+  "description": "Free Multi-Model AI Chat App with Live HTML Preview",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0f172a",
@@ -10,7 +12,13 @@
       "src": "./icon.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
